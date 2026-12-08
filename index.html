@@ -904,6 +904,8 @@ function CF(el,n,o){var cards=[],idx=0,moved=0,sx=0,down=0,k;el.classList.add("c
  el.setAttribute("tabindex","0");el.addEventListener("keydown",function(e){if(e.key==="ArrowRight")go(idx+1);if(e.key==="ArrowLeft")go(idx-1)});
  pos();return{go:go,get:function(){return idx}}}
 /* 3D booth viewer (GLB) */
+/* rebuild the glTF specular-glossiness materials as plain white-friendly ones, and turn grey solid colours white */
+function fixMats(root){root.traverse(function(o){if(!o.isMesh||!o.material)return;var isA=Array.isArray(o.material),arr=isA?o.material:[o.material],out=arr.map(function(m){var c=m.color?m.color.clone():new THREE.Color(1,1,1),h={};c.getHSL(h);if(!m.map&&h.s<.12&&h.l>.25&&h.l<.95)c.set(0xffffff);return new THREE.MeshStandardMaterial({color:c,map:m.map||null,transparent:!!m.transparent,opacity:m.opacity,alphaTest:m.alphaTest||0,side:m.side,roughness:.75,metalness:0})});o.material=isA?out:out[0]})}
 var V=null;
 function initV(){if(typeof THREE==="undefined")return;var wrap=document.createElement("div");wrap.className="vw";wrap.setAttribute("data-nd","1");wrap.innerHTML='<canvas></canvas><div class="vcap"></div>';var cv=wrap.firstChild,cap=wrap.lastChild,r;
  try{r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true})}catch(e){return}
@@ -918,7 +920,7 @@ function initV(){if(typeof THREE==="undefined")return;var wrap=document.createEl
   function show(m,msg){if(V.cur!==j)return;rig.add(m);cap.textContent=msg}
   if(V.cache[j])return show(V.cache[j].m,V.cache[j].t);
   function ph(t){var m=fit(stand());V.cache[j]={m:m,t:t};show(m,t)}
-  if(b.glb&&THREE.GLTFLoader){cap.textContent="Loading booth…";new THREE.GLTFLoader().load(b.glb,function(g){var m=fit(g.scene);V.cache[j]={m:m,t:"Drag to rotate"};show(m,"Drag to rotate")},undefined,function(){ph("Couldn’t load this booth file")})}
+  if(b.glb&&THREE.GLTFLoader){cap.textContent="Loading booth…";new THREE.GLTFLoader().load(b.glb,function(g){fixMats(g.scene);var m=fit(g.scene);V.cache[j]={m:m,t:"Drag to rotate"};show(m,"Drag to rotate")},undefined,function(){ph("Couldn’t load this booth file")})}
   else ph("Placeholder booth · drag to rotate")};
  var dg=0,lx=0,ly=0,lt=0;
  wrap.addEventListener("pointerdown",function(e){dg=1;lx=e.clientX;ly=e.clientY;wrap.setPointerCapture(e.pointerId)});
