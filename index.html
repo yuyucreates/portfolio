@@ -905,19 +905,19 @@ function CF(el,n,o){var cards=[],idx=0,moved=0,sx=0,down=0,k;el.classList.add("c
  el.setAttribute("tabindex","0");el.addEventListener("keydown",function(e){if(e.key==="ArrowRight")go(idx+1);if(e.key==="ArrowLeft")go(idx-1)});
  pos();return{go:go,get:function(){return idx}}}
 /* 3D booth viewer (GLB) */
-/* models keep the exact materials, colours and textures exported from SketchUp (nothing is converted); neutral white light only */
-function whiten(root){root.traverse(function(o){if(!o.isMesh||!o.material)return;(Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){if(!m||m._wh)return;m._wh=1;if(m.metalness!==undefined){m.metalness=0;m.roughness=1}if(m.color){var c=m.color,mx=Math.max(c.r,c.g,c.b),mn=Math.min(c.r,c.g,c.b);if(mx-mn<.08&&mx<.985)c.setRGB(1,1,1)}m.needsUpdate=true})})}
+/* show the model exactly as exported from SketchUp: original colours and textures, no lighting or shading added */
+function fixMats(root){root.traverse(function(o){if(!o.isMesh||!o.material)return;var isA=Array.isArray(o.material),arr=isA?o.material:[o.material],out=arr.map(function(m){return new THREE.MeshBasicMaterial({color:m.color?m.color.clone():new THREE.Color(1,1,1),map:m.map||null,transparent:!!m.transparent,opacity:m.opacity,alphaTest:m.alphaTest||0,side:m.side})});o.material=isA?out:out[0]})}
 var BL={};
 /* loads each booth file once; the card previews and the big showroom share it */
 function loadBooth(k,ok,bad){var e=BL[k]||(BL[k]={s:null,q:[],f:0,l:0});function fail(){e.f=1;e.q.splice(0).forEach(function(c){c[1]&&c[1]()})}
  if(e.s)return ok(e.s);if(e.f)return bad&&bad();e.q.push([ok,bad]);if(e.l)return;e.l=1;var b=BOOTHS[k];if(!b||!b.glb||typeof THREE==="undefined"||!THREE.GLTFLoader)return fail();
- new THREE.GLTFLoader().load(b.glb,function(g){whiten(g.scene);e.s=g.scene;e.q.splice(0).forEach(function(c){c[0](e.s)})},undefined,fail)}
+ new THREE.GLTFLoader().load(b.glb,function(g){fixMats(g.scene);e.s=g.scene;e.q.splice(0).forEach(function(c){c[0](e.s)})},undefined,fail)}
 var V=null;
 function initV(){if(typeof THREE==="undefined")return;var wrap=document.createElement("div");wrap.className="vw";wrap.setAttribute("data-nd","1");wrap.innerHTML='<canvas></canvas><div class="vcap"></div>';var cv=wrap.firstChild,cap=wrap.lastChild,r;
  try{r=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true})}catch(e){return}
  r.setPixelRatio(Math.min(devicePixelRatio||1,2));r.outputEncoding=THREE.sRGBEncoding;
  var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(34,1,.1,100),rig=new THREE.Group();cam.position.set(0,1.1,7.4);cam.lookAt(0,0,0);
- sc.add(rig);sc.add(new THREE.AmbientLight(0xffffff,1));
+ sc.add(rig);
  V={wrap:wrap,vis:0,cur:-1,cache:{}};
  function fit(m){var b=new THREE.Box3().setFromObject(m),s=new THREE.Vector3(),c=new THREE.Vector3(),g=new THREE.Group();b.getSize(s);b.getCenter(c);m.position.sub(c);g.add(m);g.scale.setScalar(3.4/Math.max(s.x,s.y,s.z,.001));return g}
  function stand(){var g=new THREE.Group();function bx(w,hh,d,c,x,y,z){var m=new THREE.Mesh(new THREE.BoxGeometry(w,hh,d),new THREE.MeshBasicMaterial({color:c}));m.position.set(x,y,z);g.add(m)}
@@ -944,7 +944,7 @@ initV();
  var pc=pop.querySelector(".bpc"),ph=pop.querySelector(".bph"),tag=pop.querySelector(".btag"),n=BOOTHS.length;if(!n)return;
  var M=n,cards=[],pos=0,vel=0,BASE=.32,hov=0,vis=0,openK=-1,busy=0,drag=0,moved=0,sx=0,lx=0,t2=0,rv=0,lt=0,j;
  for(j=0;j<M;j++)(function(j){var k=j%n,b=BOOTHS[k],c=document.createElement("div");c.className="bc";
-  c.innerHTML='<canvas class="bth"></canvas><span class="bld">Loading 3D…</span><span class="bnm">'+(b.name||'Booth '+(k+1))+'</span>';
+  c.innerHTML='<span class="bdc" aria-hidden="true"><i></i><b>0'+(k+1)+'</b><u>✦</u><u>✧</u></span><canvas class="bth"></canvas><span class="bld">Loading 3D…</span><span class="bnm"><em>0'+(k+1)+'</em><span class="bn1">'+(b.name||'Booth '+(k+1))+'</span><small>View in 3D</small></span>';
   if(j<n){c.setAttribute("role","button");c.tabIndex=0;c.setAttribute("aria-label","Open booth "+(k+1)+" in 3D")}else c.setAttribute("aria-hidden","true");
   c.addEventListener("click",function(){if(!moved)open(k,c)});
   c.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();open(k,c)}});
@@ -973,24 +973,31 @@ initV();
  mk("p","&#8249;",-1);mk("nx","&#8250;",1);
  addEventListener("keydown",function(e){if(openK<0)return;if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1)});
  pop.addEventListener("wheel",function(e){e.preventDefault()},{passive:false});
- /* all booths are drawn on ONE canvas behind the labels (one renderer, one pass, scissored per booth) */
+ /* all booths are drawn on ONE canvas (one renderer, one pass, scissored per booth). Every booth stands on the same floor line, with a soft shadow */
  (function(){if(typeof THREE==="undefined")return;var big=document.createElement("canvas"),r;try{r=new THREE.WebGLRenderer({canvas:big,alpha:true,antialias:true})}catch(e){return}
   big.className="bbig";st.insertBefore(big,st.firstChild);
   r.outputEncoding=THREE.sRGBEncoding;r.autoClear=false;r.setClearColor(0x000000,0);r.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
-  var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,.1,100),M3=[],R=[],BW=0,BH=0,tl=0,started=0;
-  cam.position.set(0,1.2,8.2);cam.lookAt(0,.1,0);sc.add(new THREE.AmbientLight(0xffffff,1));
-  function fit(m){var bb=new THREE.Box3().setFromObject(m),s2=new THREE.Vector3(),c2=new THREE.Vector3(),g=new THREE.Group();bb.getSize(s2);bb.getCenter(c2);m.position.sub(c2);g.add(m);g.scale.setScalar(Math.min(3.7/Math.max(s2.y,.001),3.9/Math.max(Math.sqrt(s2.x*s2.x+s2.z*s2.z),.001)));return g}
+  var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,.1,100),M3=[],R=[],ROT=[],BW=0,BH=0,tl=0,started=0,hv=-1,FLOOR=-1.6;
+  cam.position.set(0,2.2,8.8);cam.lookAt(0,-.1,0);
+  var gc=document.createElement("canvas");gc.width=gc.height=128;var gx=gc.getContext("2d"),gg=gx.createRadialGradient(64,64,0,64,64,64);gg.addColorStop(0,"rgba(25,70,10,.42)");gg.addColorStop(.55,"rgba(25,70,10,.16)");gg.addColorStop(1,"rgba(25,70,10,0)");gx.fillStyle=gg;gx.fillRect(0,0,128,128);
+  var sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(gc),transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=FLOOR+.01;
+  function fit(m){var bb=new THREE.Box3().setFromObject(m),s2=new THREE.Vector3(),c2=new THREE.Vector3(),g=new THREE.Group();bb.getSize(s2);bb.getCenter(c2);
+   var dg=Math.sqrt(s2.x*s2.x+s2.z*s2.z),k=Math.min(3.5/Math.max(s2.y,.001),4.4/Math.max(dg,.001));
+   m.position.set(-c2.x,-bb.min.y,-c2.z);g.add(m);g.scale.setScalar(k);g.position.y=FLOOR;g.userData.fp=Math.max(dg*k,1.6);return g}
   function layout(){var sb=st.getBoundingClientRect();BW=Math.round(sb.width);BH=Math.round(sb.height);if(!BW||!BH){BW=0;return}
    r.setSize(BW,BH,false);big.style.width=BW+"px";big.style.height=BH+"px";
-   R=cards.map(function(c){var b=c.firstChild.getBoundingClientRect(),w=b.width,h=b.height,cx=b.left-sb.left+w/2,cy=b.top-sb.top+h/2,ew=w*1.4,eh=h*1.15;return{x:cx-ew/2,y:cy-eh/2,w:ew,h:eh}})}
-  function tick(t){requestAnimationFrame(tick);if(!vis||openK>=0||document.hidden||t-tl<22)return;tl=t;
+   R=cards.map(function(c){var b=c.querySelector(".bth").getBoundingClientRect(),w=b.width,h=b.height,cx=b.left-sb.left+w/2;return{x:cx-w*.8,y:b.top-sb.top,w:w*1.6,h:h}})}
+  function tick(t){requestAnimationFrame(tick);if(!vis||openK>=0||document.hidden||t-tl<22)return;var dt=Math.min(.06,(t-tl)/1000||.02);tl=t;
    if(!BW){layout();if(!BW)return}
    var vh=innerHeight,sb=st.getBoundingClientRect();if(sb.bottom<0||sb.top>vh)return;
    r.setScissorTest(false);r.clear();r.setScissorTest(true);
    for(var i=0;i<M;i++){var m=M3[i],q=R[i];if(!m||!q)continue;
+    ROT[i]=(ROT[i]||i*1.3)+(reduce?0:dt*(hv===i?1.7:.5));
     var vy=BH-q.y-q.h;r.setViewport(q.x,vy,q.w,q.h);r.setScissor(q.x,vy,q.w,q.h);cam.aspect=q.w/q.h;cam.updateProjectionMatrix();
-    while(sc.children.length>1)sc.remove(sc.children[1]);sc.add(m);m.rotation.y=reduce?.6:t*.0005+i*1.3;
+    while(sc.children.length)sc.remove(sc.children[0]);
+    var f=m.userData.fp*1.25;sh.scale.set(f,f*.8,1);sh.rotation.x=-Math.PI/2;sc.add(sh);sc.add(m);m.rotation.y=reduce?.6:ROT[i];
     r.clearDepth();r.render(sc,cam)}}
+  cards.forEach(function(c,i){c.addEventListener("pointerenter",function(){hv=i});c.addEventListener("pointerleave",function(){if(hv===i)hv=-1})});
   var order=BOOTHS.map(function(b,i){return i}).sort(function(x,y){return(BOOTHS[x].sz||0)-(BOOTHS[y].sz||0)});
   function next(i){if(i>=order.length)return;var k=order[i];loadBooth(k,function(sn){M3[k]=fit(sn.clone(true));cards.forEach(function(c,j){if(j%n===k)c.classList.add("rdy")});next(i+1)},function(){next(i+1)})}
   new IntersectionObserver(function(es,o){if(es[0].isIntersecting&&!started){started=1;next(0);o.disconnect()}},{rootMargin:"600px"}).observe(bf);
@@ -1445,14 +1452,33 @@ nav,#back{background:rgba(255,255,255,.94);border:1px solid rgba(30,27,46,.08);b
 #bf .bnm{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);white-space:nowrap;background:#fff;color:#1F5A12;font:700 11px Poppins,sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:5px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(20,30,15,.15);pointer-events:none}
 /* booths: no cards, no carousel. every booth stays in its own spot and turns in place */
 #bf{height:auto;overflow:visible;padding:clamp(6px,1.6vw,22px) 0}
-#bf .bst{position:relative;inset:auto;perspective:none;cursor:default;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:clamp(6px,1.6vw,22px) 4px;width:min(98vw,1760px);max-width:none;margin:0 auto;padding:0}
-#bf .bbig{position:absolute;left:0;top:0;z-index:0;pointer-events:none}
-#bf .bc,#bf .bc:hover{position:relative;z-index:1;left:auto;top:auto;flex:0 1 calc(20% - 6px);width:auto;height:auto;margin:0;background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;display:flex;flex-direction:column;align-items:center;cursor:pointer}
-#bf .bth{position:static;width:100%;height:auto;aspect-ratio:1/1.15;visibility:hidden}
-#bf .bld{inset:0 0 auto 0;aspect-ratio:1/1.15;height:auto}
-#bf .bnm{position:static;transform:none;background:none;box-shadow:none;padding:2px 0 0;color:#1F5A12;font-size:13px;text-align:center;white-space:normal}
-#bf .bc:hover .bnm{color:#4E9423}
-@media(max-width:900px){#bf .bc,#bf .bc:hover{flex-basis:calc(33.33% - 6px)}}
+#bf .bst{position:relative;inset:auto;isolation:isolate;perspective:none;cursor:default;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:clamp(18px,3vw,40px) 4px;width:min(98vw,1760px);max-width:none;margin:0 auto;padding:clamp(10px,2vw,30px) 0 34px}
+#bf .bbig{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+#bf .bc,#bf .bc:hover{position:relative;z-index:auto;left:auto;top:auto;flex:0 1 calc(20% - 6px);width:auto;height:auto;margin:0;background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;display:flex;flex-direction:column;align-items:center;cursor:pointer;outline:none}
+#bf .bc:nth-of-type(even){top:26px}
+#bf .bth{position:static;width:100%;height:auto;aspect-ratio:1/1.12;visibility:hidden}
+#bf .bld{inset:0 0 auto 0;aspect-ratio:1/1.12;height:auto;z-index:2}
+/* soft spotlight + huge outlined number behind each booth (no card) */
+#bf .bdc{position:absolute;left:50%;top:0;width:112%;aspect-ratio:1;transform:translateX(-50%);z-index:0;pointer-events:none;display:grid;place-items:center}
+#bf .bdc i{position:absolute;inset:6%;border-radius:50%;background:radial-gradient(circle at 50% 46%,rgba(125,194,66,.34) 0,rgba(125,194,66,.14) 42%,rgba(125,194,66,0) 70%);transition:transform .5s cubic-bezier(.2,1.1,.3,1),opacity .4s;animation:bglow 6s ease-in-out infinite}
+#bf .bc:nth-of-type(even) .bdc i{background:radial-gradient(circle at 50% 46%,rgba(190,230,90,.38) 0,rgba(190,230,90,.15) 42%,rgba(190,230,90,0) 70%);animation-delay:-3s}
+#bf .bdc b{position:relative;margin-top:-8%;font:700 clamp(90px,11vw,180px)/1 Fredoka,sans-serif;color:transparent;-webkit-text-stroke:2px rgba(78,148,35,.22);letter-spacing:-.02em;transition:-webkit-text-stroke-color .4s,transform .5s cubic-bezier(.2,1.1,.3,1)}
+#bf .bdc u{position:absolute;text-decoration:none;color:#7DC242;font-size:clamp(16px,2vw,26px);opacity:.8;animation:btw 3.4s ease-in-out infinite}
+#bf .bdc u:nth-of-type(1){left:20%;top:22%}
+#bf .bdc u:nth-of-type(2){right:18%;top:34%;animation-delay:-1.6s;color:#4E9423}
+#bf .bc:hover .bdc i,#bf .bc:focus-visible .bdc i{transform:scale(1.1)}
+#bf .bc:hover .bdc b,#bf .bc:focus-visible .bdc b{-webkit-text-stroke-color:rgba(78,148,35,.55);transform:translateY(-6px)}
+@keyframes bglow{50%{transform:scale(1.07);opacity:.82}}
+@keyframes btw{50%{transform:translateY(-8px) scale(1.2);opacity:.35}}
+/* label: numbered dot, name, and a "View in 3D" reveal */
+#bf .bnm{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:6px;background:none;box-shadow:none;padding:0;text-align:center;white-space:normal;pointer-events:none}
+#bf .bnm em{font:700 11px/1 Poppins,sans-serif;font-style:normal;color:#fff;background:linear-gradient(135deg,#7DC242,#4E9423);border-radius:99px;padding:4px 9px;letter-spacing:.06em;box-shadow:0 3px 8px rgba(78,148,35,.35)}
+#bf .bnm .bn1{font:700 clamp(15px,1.5vw,20px)/1.1 Fredoka,sans-serif;color:#1F5A12;letter-spacing:.01em;text-transform:none}
+#bf .bnm small{font:600 11px Poppins,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#4E9423;opacity:0;transform:translateY(-4px);transition:opacity .3s,transform .3s}
+#bf .bc:hover .bnm small,#bf .bc:focus-visible .bnm small{opacity:1;transform:none}
+@media(hover:none){#bf .bnm small{opacity:.85;transform:none}}
+@media(prefers-reduced-motion:reduce){#bf .bdc i,#bf .bdc u{animation:none}}
+@media(max-width:900px){#bf .bc,#bf .bc:hover{flex-basis:calc(33.33% - 6px)}#bf .bc:nth-of-type(even){top:0}}
 @media(max-width:560px){#bf .bc,#bf .bc:hover{flex-basis:calc(50% - 6px)}}
 #bpop{position:fixed;inset:0;z-index:9999;background:rgba(244,250,236,.86);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);touch-action:none;overscroll-behavior:contain}
 #bpop .bpc{width:min(96vw,1400px);height:min(90vh,900px);aspect-ratio:auto;border-radius:28px;background:linear-gradient(160deg,#fff,#eaf6df)}
